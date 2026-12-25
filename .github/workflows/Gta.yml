@@ -1,0 +1,64 @@
+name: Build HLauncher EXE
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MSYS2 MinGW-w64 (GCC)
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: mingw-w64-x86_64-gcc unzip
+
+      - name: Extract HLauncher-source.zip and compile
+        shell: msys2 {0}
+        run: |
+          set -e
+          rm -rf build_src dist
+          mkdir -p build_src dist
+
+          if [ ! -f "HLauncher-source.zip" ]; then
+            echo "Không tìm thấy file HLauncher-source.zip ở thư mục gốc của repo."
+            exit 1
+          fi
+
+          unzip -q "HLauncher-source.zip" -d build_src
+
+          # Tìm toàn bộ file .c (kể cả trong thư mục con sau khi giải nén)
+          mapfile -t c_files < <(find build_src -type f -name "*.c")
+          if [ ${#c_files[@]} -eq 0 ]; then
+            echo "Không tìm thấy file .c nào bên trong HLauncher-source.zip."
+            exit 1
+          fi
+
+          # Tự động thêm -I cho mọi thư mục có chứa file .h
+          inc_flags=()
+          while IFS= read -r dir; do
+            inc_flags+=("-I$dir")
+          done < <(find build_src -type f -name "*.h" -exec dirname {} \; | sort -u)
+
+          echo "Đang compile các file:"
+          printf ' - %s\n' "${c_files[@]}"
+
+          gcc "${c_files[@]}" "${inc_flags[@]}" -o dist/HLauncher.exe -O2 -Wall -lm -static
+
+      - name: Upload HLauncher.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: HLauncher-windows-exe
+          path: dist/HLauncher.exe
+          if-no-files-found: error
