@@ -1,0 +1,50 @@
+name: Build HLauncher EXE
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["**"]
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract HLauncher-source.zip
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          if (-not (Test-Path "HLauncher-source.zip")) {
+            throw "Khong thay HLauncher-source.zip o thu muc goc."
+          }
+          Remove-Item -Recurse -Force build_src, dist -ErrorAction SilentlyContinue
+          Expand-Archive -Path "HLauncher-source.zip" -DestinationPath "build_src" -Force
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Publish HLauncher.exe
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $csproj = Get-ChildItem -Path "build_src" -Filter "HLauncher.csproj" -Recurse | Select-Object -First 1
+          if (-not $csproj) {
+            throw "Khong thay HLauncher.csproj trong zip."
+          }
+          dotnet restore $csproj.FullName
+          dotnet publish $csproj.FullName -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o dist
+
+      - name: Upload HLauncher.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: HLauncher-windows-exe
+          path: dist/HLauncher.exe
+          if-no-files-found: error
