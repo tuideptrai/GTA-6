@@ -1,0 +1,38 @@
+name: Build Hlauncher EXE
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Check hlauncher.py
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "hlauncher.py")) {
+            Write-Host "Khong thay hlauncher.py o thu muc goc!"
+            Get-ChildItem -Recurse
+            exit 1
+          }
+
+      - name: Install PyInstaller
+        shell: pwsh
+        run: python -m pip install --upgrade pip pyinstaller
+
+      - name: Build EXE
+        shell: pwsh
+        run: python -m PyInstaller --onefile --noconsole --collect-all tkinter --name Hlauncher hlauncher.py
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hlauncher-windows
+          path: dist/Hlauncher.exe
+          if-no-files-found: error
